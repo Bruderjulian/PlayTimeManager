@@ -149,16 +149,16 @@
                                     <shadedPattern>me.thegabro.playtimemanager.libs.hikari</shadedPattern>
                                 </relocation>
                                 <relocation>
-                                    <pattern>org.bstats</pattern>
-                                    <shadedPattern>me.thegabro.playtimemanager.libs.bstats</shadedPattern>
-                                </relocation>
-                                <relocation>
                                     <pattern>org.quartz</pattern>
                                     <shadedPattern>me.thegabro.playtimemanager.libs.quartz</shadedPattern>
                                 </relocation>
                                 <relocation>
                                     <pattern>com.cronutils</pattern>
                                     <shadedPattern>me.thegabro.playtimemanager.libs.cronutils</shadedPattern>
+                                </relocation>
+                                <relocation>
+                                    <pattern>dev.jorel.commandapi</pattern>
+                                    <shadedPattern>me.thegabro.playtimemanager.libs.commandapi</shadedPattern>
                                 </relocation>
                             </relocations>
                         </configuration>
@@ -261,11 +261,11 @@
             <scope>provided</scope>
         </dependency>
 
-        <!-- bStats -->
+        <!-- CommandAPI (shaded) -->
         <dependency>
-            <groupId>org.bstats</groupId>
-            <artifactId>bstats-bukkit</artifactId>
-            <version>3.2.1</version>
+            <groupId>dev.jorel</groupId>
+            <artifactId>commandapi-bukkit-shade</artifactId>
+            <version>10.1.2</version>
             <scope>compile</scope>
         </dependency>
 
