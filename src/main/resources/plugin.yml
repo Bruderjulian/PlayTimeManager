@@ -71,9 +71,6 @@ commands:
     permission: playtime.web
     permission-message: You don't have the permission to execute this command!
     aliases: [ptweb]
-  playtimemigration:
-    description:  Command to migrate the database
-    aliases: [ptmigration]
 permissions:
   playtime.*:
     default: op

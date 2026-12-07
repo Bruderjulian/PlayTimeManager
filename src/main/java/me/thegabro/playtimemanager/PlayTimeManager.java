@@ -191,30 +191,15 @@ public class PlayTimeManager extends JavaPlugin {
     }
 
     private void registerCommands() {
-        Objects.requireNonNull(getCommand("playtimegoal")).setExecutor(new PlaytimeGoal());
-
         registerPlaytimeCommandAPI();
-
-        Objects.requireNonNull(getCommand("playtimeaverage")).setExecutor(new PlaytimeAverage() {});
-        Objects.requireNonNull(getCommand("playtimepercentage")).setExecutor(new PlaytimePercentage() {});
         Objects.requireNonNull(getCommand("playtimetop")).setExecutor(new PlaytimeTop() {});
-        Objects.requireNonNull(getCommand("playtimereload")).setExecutor(new PlaytimeReload() {});
-        Objects.requireNonNull(getCommand("playtimebackup")).setExecutor(new PlayTimeBackup() {});
-        Objects.requireNonNull(getCommand("playtimejoinstreak")).setExecutor(new PlayTimeJoinStreak() {});
-        Objects.requireNonNull(getCommand("claimrewards")).setExecutor(new ClaimRewards() {});
-        Objects.requireNonNull(getCommand("playtimeattribute")).setExecutor(new PlayTimeAttributeCommand() {});
-        Objects.requireNonNull(getCommand("playtimestats")).setExecutor(new PlayTimeStats() {});
-        Objects.requireNonNull(getCommand("playtimejournal")).setExecutor(new PlaytimeJournal());
-        Objects.requireNonNull(getCommand("playtimeweb")).setExecutor(new PlaytimeWeb());
-        Objects.requireNonNull(getCommand("playtimeweb")).setTabCompleter(new PlaytimeWeb());
-        Objects.requireNonNull(getCommand("playtimemigration")).setExecutor(new PlayTimeMigration() {});
     }
 
     private void registerPlaytimeCommandAPI() {
         CommandsConfiguration configCmd = CommandsConfiguration.getInstance();
         List<String> resetOptions = Arrays.asList("playtime", "server_playtime", "last_seen", "first_join", "joinstreak", "joinstreak_rewards", "goals", "journal", "everything");
 
-        new CommandAPICommand("playtime")
+        CommandAPICommand playtime = new CommandAPICommand("playtime")
             .withPermission("playtime")
             .executes((sender, args) -> {
                 if (!(sender instanceof Player)) {
@@ -222,97 +207,105 @@ public class PlayTimeManager extends JavaPlugin {
                     return;
                 }
                 new PlaytimeCommand(sender, null);
+            });
+
+        // /playtime add <player> <time>
+        playtime.withSubcommand(new CommandAPICommand("add")
+            .withArguments(new StringArgument("player"))
+            .withArguments(new GreedyStringArgument("time"))
+            .executes((sender, args) -> {
+                String targetPlayerName = (String) args.get("player");
+                String timeStr = (String) args.get("time");
+                if (targetPlayerName == null || timeStr == null) return;
+                if (!sender.hasPermission("playtime.others.modify")) {
+                    sender.sendMessage(Utils.parseColors(Utils.withPrefix(configCmd.getString("no-permission"))));
+                    return;
+                }
+                new PlayTimeAddTime(sender, new String[]{targetPlayerName, "add", timeStr});
             })
-            .withSubcommand(new CommandAPICommand("player")
-                .withArguments(new StringArgument("player").replaceSuggestions(ArgumentSuggestions.strings(info -> {
-                    List<String> names = Bukkit.getOnlinePlayers().stream().map(Player::getName).collect(Collectors.toList());
-                    if (info.sender().hasPermission("playtime.others.modify.all")) {
-                        names.add("*");
-                    }
-                    return names.toArray(new String[0]);
-                })))
-                .executes((sender, args) -> {
-                    String targetPlayerName = (String) args.get("player");
-                    if (targetPlayerName == null) return;
-                    if (!sender.hasPermission("playtime.others")) {
-                        sender.sendMessage(Utils.parseColors(Utils.withPrefix(configCmd.getString("no-permission-check-others"))));
+        );
+        playtime.withSubcommand(new CommandAPICommand("remove")
+            .withArguments(new StringArgument("player"))
+            .withArguments(new GreedyStringArgument("time"))
+            .executes((sender, args) -> {
+                String targetPlayerName = (String) args.get("player");
+                String timeStr = (String) args.get("time");
+                if (targetPlayerName == null || timeStr == null) return;
+                if (!sender.hasPermission("playtime.others.modify")) {
+                    sender.sendMessage(Utils.parseColors(Utils.withPrefix(configCmd.getString("no-permission"))));
+                    return;
+                }
+                new PlayTimeRemoveTime(sender, new String[]{targetPlayerName, "remove", timeStr});
+            })
+        );
+        playtime.withSubcommand(new CommandAPICommand("reset")
+            .withArguments(new StringArgument("player"))
+            .withArguments(new StringArgument("option").replaceSuggestions(ArgumentSuggestions.strings(resetOptions.toArray(new String[0]))))
+            .executes((sender, args) -> {
+                String targetPlayerName = (String) args.get("player");
+                String option = (String) args.get("option");
+                if (targetPlayerName == null || option == null) return;
+                if ("*".equals(targetPlayerName)) {
+                    if (!sender.hasPermission("playtime.others.modify.all")) {
+                        sender.sendMessage(Utils.parseColors(Utils.withPrefix(configCmd.getString("no-permission-wildcard-reset"))));
                         return;
                     }
-                    if (targetPlayerName.equals("*")) {
-                        sender.sendMessage(Utils.parseColors(Utils.withPrefix(configCmd.getString("unknown-subcommand").replace("%SUBCOMMAND%", "*"))));
+                    new PlayTimeReset(sender, new String[]{"*", "reset", option});
+                    return;
+                }
+                if (!sender.hasPermission("playtime.others.modify")) {
+                    sender.sendMessage(Utils.parseColors(Utils.withPrefix(configCmd.getString("no-permission"))));
+                    return;
+                }
+                dbUsersManager.getUserFromNicknameAsyncWithContext(targetPlayerName, "playtime subcommand", user -> {
+                    if (user == null) {
+                        sender.sendMessage(Utils.parseColors(Utils.withPrefix(configCmd.getString("player-never-joined").replace("%PLAYER%", targetPlayerName))));
                         return;
                     }
-                    dbUsersManager.getUserFromNicknameAsyncWithContext(targetPlayerName, "playtime command", user -> {
-                        if (user == null) {
-                            sender.sendMessage(Utils.parseColors(Utils.withPrefix(configCmd.getString("player-never-joined").replace("%PLAYER%", targetPlayerName))));
-                            return;
-                        }
-                        Bukkit.getScheduler().runTask(this, () -> new PlaytimeCommand(sender, user));
-                    });
-                })
-                .withSubcommand(new CommandAPICommand("add")
-                    .withArguments(new GreedyStringArgument("time"))
-                    .executes((sender, args) -> {
-                        String targetPlayerName = (String) args.get("player");
-                        String timeStr = (String) args.get("time");
-                        if (targetPlayerName == null || timeStr == null) return;
-                        if (!sender.hasPermission("playtime.others.modify")) {
-                            sender.sendMessage(Utils.parseColors(Utils.withPrefix(configCmd.getString("no-permission"))));
-                            return;
-                        }
-                        String[] newArgs = new String[]{"", targetPlayerName, "add", timeStr};
-                        newArgs[0] = targetPlayerName; // keep consistent with old parsing: args[0]=player, args[1]=subcommand, args[2]=time
-                        String[] callArgs = new String[]{targetPlayerName, "add", timeStr};
-                        new PlayTimeAddTime(sender, callArgs);
-                    })
-                )
-                .withSubcommand(new CommandAPICommand("remove")
-                    .withArguments(new GreedyStringArgument("time"))
-                    .executes((sender, args) -> {
-                        String targetPlayerName = (String) args.get("player");
-                        String timeStr = (String) args.get("time");
-                        if (targetPlayerName == null || timeStr == null) return;
-                        if (!sender.hasPermission("playtime.others.modify")) {
-                            sender.sendMessage(Utils.parseColors(Utils.withPrefix(configCmd.getString("no-permission"))));
-                            return;
-                        }
-                        String[] callArgs = new String[]{targetPlayerName, "remove", timeStr};
-                        new PlayTimeRemoveTime(sender, callArgs);
-                    })
-                )
-                .withSubcommand(new CommandAPICommand("reset")
-                    .withArguments(new StringArgument("option").replaceSuggestions(ArgumentSuggestions.strings(resetOptions.toArray(new String[0]))))
-                    .executes((sender, args) -> {
-                        String targetPlayerName = (String) args.get("player");
-                        String option = (String) args.get("option");
-                        if (targetPlayerName == null || option == null) return;
-                        if (targetPlayerName.equals("*")) {
-                            if (!sender.hasPermission("playtime.others.modify.all")) {
-                                sender.sendMessage(Utils.parseColors(Utils.withPrefix(configCmd.getString("no-permission-wildcard-reset"))));
-                                return;
-                            }
-                            String[] callArgs = new String[]{"*", "reset", option};
-                            new PlayTimeReset(sender, callArgs);
-                            return;
-                        }
-                        if (!sender.hasPermission("playtime.others.modify")) {
-                            sender.sendMessage(Utils.parseColors(Utils.withPrefix(configCmd.getString("no-permission"))));
-                            return;
-                        }
-                        dbUsersManager.getUserFromNicknameAsyncWithContext(targetPlayerName, "playtime subcommand", user -> {
-                            if (user == null) {
-                                sender.sendMessage(Utils.parseColors(Utils.withPrefix(configCmd.getString("player-never-joined").replace("%PLAYER%", targetPlayerName))));
-                                return;
-                            }
-                            Bukkit.getScheduler().runTask(this, () -> {
-                                String[] callArgs = new String[]{targetPlayerName, "reset", option};
-                                new PlayTimeReset(sender, callArgs);
-                            });
-                        });
-                    })
-                )
-            )
-            .register();
+                    Bukkit.getScheduler().runTask(this, () -> new PlayTimeReset(sender, new String[]{targetPlayerName, "reset", option}));
+                });
+            })
+        );
+
+        // stats/average/percentage <player> style? outline says "/playtime add/remove/reset/stats/average/percentage <player>"
+        playtime.withSubcommand(new CommandAPICommand("stats")
+            .withArguments(new StringArgument("player"))
+            .executes((sender, args) -> new PlayTimeStats().onCommand(sender, null, "playtimestats", new String[]{String.valueOf(args.get("player"))}))
+        );
+        playtime.withSubcommand(new CommandAPICommand("average")
+            .executes((sender, args) -> new PlaytimeAverage().onCommand(sender, null, "playtimeaverage", new String[]{}))
+        );
+        playtime.withSubcommand(new CommandAPICommand("percentage")
+            .executes((sender, args) -> new PlaytimePercentage().onCommand(sender, null, "playtimepercentage", new String[]{}))
+        );
+
+        playtime.withSubcommand(new CommandAPICommand("goal")
+            .executes((sender, args) -> new PlaytimeGoal().onCommand(sender, null, "playtimegoal", new String[]{}))
+        );
+        playtime.withSubcommand(new CommandAPICommand("attribute")
+            .executes((sender, args) -> new PlayTimeAttributeCommand().onCommand(sender, null, "playtimeattribute", new String[]{}))
+        );
+        playtime.withSubcommand(new CommandAPICommand("journal")
+            .executes((sender, args) -> new PlaytimeJournal().onCommand(sender, null, "playtimejournal", new String[]{}))
+        );
+        playtime.withSubcommand(new CommandAPICommand("joinstreak")
+            .executes((sender, args) -> new PlayTimeJoinStreak().onCommand(sender, null, "playtimejoinstreak", new String[]{}))
+        );
+        playtime.withSubcommand(new CommandAPICommand("rewards")
+            .executes((sender, args) -> new ClaimRewards().onCommand(sender, null, "claimrewards", new String[]{}))
+        );
+
+        playtime.withSubcommand(new CommandAPICommand("reload")
+            .executes((sender, args) -> new PlaytimeReload().onCommand(sender, null, "playtimereload", new String[]{}))
+        );
+        playtime.withSubcommand(new CommandAPICommand("backup")
+            .executes((sender, args) -> new PlayTimeBackup().onCommand(sender, null, "playtimebackup", new String[]{}))
+        );
+        playtime.withSubcommand(new CommandAPICommand("web")
+            .executes((sender, args) -> new PlaytimeWeb().onCommand(sender, null, "playtimeweb", new String[]{}))
+        );
+
+        playtime.register();
     }
 
     @Override
